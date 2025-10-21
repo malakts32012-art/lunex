@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lunex</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; direction: rtl; }
+        header { background-color: #6a5acd; color: white; padding: 20px; text-align: center; }
+        main { padding: 20px; }
+        #pdf-container { border: 1px solid #ccc; width: 100%; max-width: 600px; margin: 20px auto; position: relative; }
+        canvas { border: 1px solid #000; }
+        #summary { width: 100%; max-width: 600px; height: 150px; margin: 20px auto; display: block; }
+        button { padding: 10px 20px; margin: 10px; background-color: #6a5acd; color: white; border: none; cursor: pointer; }
+        .highlight { position: absolute; border: 2px solid red; opacity: 0.3; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Lunex</h1>
+    </header>
+    <main>
+        <h2>رفع كتاب PDF</h2>
+        <input type="file" id="pdf-upload" accept="application/pdf">
+
+        <div id="pdf-container" style="position:relative;">
+            <canvas id="pdf-canvas"></canvas>
+        </div>
+
+        <h2>كتابة الملخص</h2>
+        <textarea id="summary" placeholder="اكتبي ملخصك هنا..."></textarea>
+        <div style="text-align:center;">
+            <button id="done-btn">Done</button>
+        </div>
+
+        <div id="result" style="max-width:600px;margin:20px auto; text-align:right; display:none;">
+            <h3>العناصر الناقصة</h3>
+            <ul id="missing-list"></ul>
+        </div>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.9.179/pdf.min.js"></script>
+    <script>
+        const pdfUpload = document.getElementById('pdf-upload');
+        const canvas = document.getElementById('pdf-canvas');
+        const ctx = canvas.getContext('2d');
+        const pdfContainer = document.getElementById('pdf-container');
+
+        let pdfDoc = null;
+        let pageNum = 1;
+
+        pdfUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if(file.type !== 'application/pdf') {
+                alert('الرجاء رفع ملف PDF');
+                return;
+            }
+
+            const fileReader = new FileReader();
+            fileReader.onload = function() {
+                const typedarray = new Uint8Array(this.result);
+                pdfjsLib.getDocument(typedarray).promise.then(function(pdf) {
+                    pdfDoc = pdf;
+                    renderPage(pageNum);
+                });
+            };
+            fileReader.readAsArrayBuffer(file);
+        });
+
+        function renderPage(num) {
+            pdfDoc.getPage(num).then(function(page) {
+                const viewport = page.getViewport({scale: 1.5});
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+
+                const renderContext = {
+                    canvasContext: ctx,
+                    viewport: viewport
+                };
+                page.render(renderContext);
+            });
+        }
+
+        // رسم على الصفحة
+        let drawing = false;
+        canvas.addEventListener('mousedown', () => { drawing = true; });
+        canvas.addEventListener('mouseup', () => { drawing = false; ctx.beginPath(); });
+        canvas.addEventListener('mousemove', draw);
+
+        function draw(e) {
+            if(!drawing) return;
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'red';
+            ctx.lineCap = 'round';
+
+            const rect = canvas.getBoundingClientRect();
+            ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+        }
+
+        // زر Done - عرض العناصر الناقصة (placeholder)
+        document.getElementById('done-btn').addEventListener('click', () => {
+            const userSummary = document.getElementById('summary').value;
+
+            // حالياً placeholder، لاحقًا يمكن ربطه بـ AI
+            const missingPoints = [
+                {text: 'العنصر 1 ناقص', x: 50, y: 100, width: 200, height: 20},
+                {text: 'العنصر 2 ناقص', x: 100, y: 200, width: 150, height: 20}
+            ];
+
+            const list = document.getElementById('missing-list');
+            list.innerHTML = '';
+            missingPoints.forEach(p => {
+                const li = document.createElement('li');
+                li.textContent = p.text;
+                list.appendChild(li);
+
+                const highlight = document.createElement('div');
+                highlight.classList.add('highlight');
+                highlight.style.left = p.x + 'px';
+                highlight.style.top = p.y + 'px';
+                highlight.style.width = p.width + 'px';
+                highlight.style.height = p.height + 'px';
+                pdfContainer.appendChild(highlight);
+            });
+
+            document.getElementById('result').style.display = 'block';
+        });
+    </script>
+</body>
+</html>
